@@ -4,310 +4,1976 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PoleKit</title>
-    <link rel="icon" type="images/x-icon" href="images/favicon.ico" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap"
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23e6e9ef'/%3E%3Cpath d='M9 24V8h7a5 5 0 0 1 0 10h-7' fill='none' stroke='%230d1117' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link
       rel="stylesheet"
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     />
-    <link rel="stylesheet" href="css/style.css" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0d1117;
+        --panel: #141a22;
+        --panel-2: #19212b;
+        --hover: #1b2430;
+        --ink: #e6e9ef;
+        --ink-2: #a3acb9;
+        --ink-3: #6b7686;
+        --line: #263040;
+        --line-2: #1c2430;
+        --accent: #5b9dff;
+        --accent-weak: rgba(91, 157, 255, 0.12);
+        --danger: #f97066;
+        --sans: "IBM Plex Sans", system-ui, sans-serif;
+        --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+        --header-h: 52px;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        font-family: var(--sans);
+        font-size: 13px;
+        line-height: 1.45;
+        background: var(--bg);
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      /* ---------- Header ---------- */
+      header {
+        height: var(--header-h);
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+        padding: 0 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .brand-name {
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.2px;
+      }
+      .brand-by {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+      .project-badge {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-2);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 3px 8px;
+        max-width: 50vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* ---------- Layout ---------- */
+      main {
+        display: grid;
+        grid-template-columns: 330px 1fr;
+        height: calc(100vh - var(--header-h));
+      }
+
+      .sidebar {
+        background: var(--panel);
+        border-right: 1px solid var(--line);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+      }
+      .sidebar-scroll {
+        padding: 4px 20px 20px;
+        flex: 1;
+      }
+      .sidebar-action {
+        position: sticky;
+        bottom: 0;
+        padding: 14px 20px;
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+      }
+
+      .section {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--line-2);
+      }
+      .section:last-child {
+        border-bottom: 0;
+      }
+      .section-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink);
+        margin-bottom: 12px;
+      }
+
+      /* ---------- Form ---------- */
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-bottom: 12px;
+      }
+      .field:last-child {
+        margin-bottom: 0;
+      }
+      .field-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-2);
+      }
+      .field-hint {
+        font-size: 11px;
+        color: var(--ink-3);
+        line-height: 1.4;
+      }
+      .input {
+        width: 100%;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 7px 9px;
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 12px;
+        transition: border-color 0.15s;
+      }
+      .input:hover {
+        border-color: var(--ink-3);
+      }
+      .input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .input::placeholder {
+        color: #566170;
+      }
+
+      .slider-row {
+        display: grid;
+        grid-template-columns: 1fr 52px;
+        gap: 12px;
+        align-items: center;
+      }
+      .slider-val {
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 600;
+        text-align: right;
+      }
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 2px;
+        background: var(--line);
+        outline: none;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 12px;
+        height: 12px;
+        background: var(--ink);
+        border-radius: 1px;
+        cursor: pointer;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 12px;
+        height: 12px;
+        background: var(--ink);
+        border: 0;
+        border-radius: 1px;
+        cursor: pointer;
+      }
+
+      .acc-row {
+        display: grid;
+        grid-template-columns: 1fr 72px;
+        gap: 12px;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line-2);
+      }
+      .acc-row:last-child {
+        border-bottom: 0;
+      }
+      .acc-name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500;
+      }
+      .acc-row .input {
+        text-align: center;
+      }
+      .qty-caption {
+        grid-column: 2;
+        font-size: 11px;
+        color: var(--ink-3);
+        text-align: center;
+        margin-top: -6px;
+      }
+
+      /* ---------- Type markers (shape encodes type) ---------- */
+      .mk {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        flex-shrink: 0;
+      }
+      .mk-de {
+        background: var(--accent);
+      }
+      .mk-sus {
+        border: 1.5px solid var(--ink);
+        border-radius: 50%;
+        background: var(--panel);
+      }
+
+      /* ---------- Buttons ---------- */
+      .btn-primary {
+        width: 100%;
+        height: 40px;
+        background: var(--ink);
+        color: var(--bg);
+        border: 0;
+        border-radius: 3px;
+        font-family: var(--sans);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      .btn-primary:hover {
+        background: #ffffff;
+      }
+      .btn-primary:disabled {
+        background: #2a3441;
+        color: var(--ink-3);
+        cursor: not-allowed;
+      }
+      .btn-secondary {
+        height: 32px;
+        padding: 0 14px;
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--ink);
+        border-radius: 3px;
+        font-family: var(--sans);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-secondary:hover {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .btn-secondary:disabled {
+        color: #4a5565;
+        border-color: var(--line);
+        background: var(--panel);
+        cursor: not-allowed;
+      }
+
+      /* ---------- Upload ---------- */
+      .upload-zone {
+        position: relative;
+        border: 1px dashed #3a4658;
+        border-radius: 3px;
+        padding: 18px 14px;
+        text-align: center;
+        cursor: pointer;
+        background: var(--panel);
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+      .upload-zone:hover,
+      .upload-zone.dragover {
+        border-color: var(--accent);
+        background: var(--accent-weak);
+      }
+      .upload-zone input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        width: 100%;
+      }
+      .upload-zone svg {
+        color: var(--ink-3);
+        margin-bottom: 6px;
+      }
+      .upload-title {
+        font-weight: 500;
+        margin-bottom: 2px;
+        word-break: break-all;
+      }
+      .upload-sub {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+      .file-meta {
+        margin-top: 10px;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-2);
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+      }
+      .file-meta div {
+        padding: 6px 8px;
+        border-right: 1px solid var(--line);
+      }
+      .file-meta div:last-child {
+        border-right: 0;
+      }
+      .file-meta b {
+        display: block;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      /* ---------- Right panel ---------- */
+      .right-panel {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        min-width: 0;
+        min-height: 0;
+      }
+      .tabs {
+        display: flex;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+        padding: 0 20px;
+        gap: 4px;
+      }
+      .tab {
+        padding: 12px 14px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--ink-3);
+        cursor: pointer;
+        border: 0;
+        background: none;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+        font-family: var(--sans);
+      }
+      .tab:hover {
+        color: var(--ink);
+      }
+      .tab.active {
+        color: var(--ink);
+        border-bottom-color: var(--ink);
+      }
+
+      .tab-content {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .tab-pane {
+        display: none;
+        height: 100%;
+        overflow: auto;
+      }
+      .tab-pane.active {
+        display: block;
+      }
+
+      .pane-body {
+        padding: 20px;
+      }
+
+      .empty-state {
+        height: 100%;
+        min-height: 260px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 40px;
+        text-align: center;
+      }
+      .empty-title {
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+      .empty-sub {
+        color: var(--ink-3);
+        max-width: 320px;
+      }
+
+      /* ---------- Stats strip ---------- */
+      .stats-row {
+        display: grid;
+        grid-template-columns: repeat(var(--cols, 3), 1fr);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        margin-bottom: 16px;
+      }
+      .stat {
+        padding: 12px 16px;
+        border-right: 1px solid var(--line);
+      }
+      .stat:last-child {
+        border-right: 0;
+      }
+      .stat-label {
+        font-size: 12px;
+        color: var(--ink-2);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .stat-value {
+        font-family: var(--mono);
+        font-size: 24px;
+        font-weight: 600;
+        line-height: 1.2;
+        margin-top: 2px;
+      }
+      .stat-sub {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+
+      /* ---------- Tables ---------- */
+      .table-wrap {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        overflow-x: auto;
+      }
+      .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      .data-table th {
+        text-align: left;
+        font-weight: 600;
+        font-size: 12px;
+        color: var(--ink-2);
+        background: var(--panel-2);
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      .data-table td {
+        padding: 7px 12px;
+        border-bottom: 1px solid var(--line-2);
+        white-space: nowrap;
+        vertical-align: middle;
+      }
+      .data-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      .data-table tbody tr:hover {
+        background: var(--hover);
+      }
+      .data-table tfoot td {
+        border-top: 1px solid var(--ink);
+        font-weight: 600;
+        background: var(--panel-2);
+      }
+      .mono {
+        font-family: var(--mono);
+      }
+      .dim {
+        color: var(--ink-3);
+      }
+      .num {
+        font-family: var(--mono);
+        text-align: right;
+      }
+      th.num {
+        text-align: right;
+      }
+      .warn {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .manual-tag {
+        font-family: var(--mono);
+        font-size: 10px;
+        color: var(--ink-2);
+        border: 1px solid var(--ink-3);
+        border-radius: 2px;
+        padding: 0 4px;
+        margin-left: 6px;
+      }
+
+      select.type-select,
+      select.pp-select {
+        appearance: none;
+        -webkit-appearance: none;
+        background: var(--panel)
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 16 16' fill='%238a93a1'%3E%3Cpath d='M3 6l5 5 5-5z'/%3E%3C/svg%3E")
+          no-repeat right 7px center;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 3px 24px 3px 8px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      select.type-select.de,
+      select.pp-select.de {
+        border-color: var(--accent);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      select.type-select:hover,
+      select.pp-select:hover {
+        border-color: var(--ink-2);
+      }
+
+      .section-heading {
+        font-size: 12px;
+        font-weight: 600;
+        margin: 20px 0 8px;
+      }
+
+      .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        margin-bottom: 16px;
+      }
+      .meta-grid > div {
+        padding: 12px 16px;
+        border-right: 1px solid var(--line);
+      }
+      .meta-grid > div:last-child {
+        border-right: 0;
+      }
+      .meta-grid .v {
+        font-weight: 600;
+        margin-top: 2px;
+        word-break: break-word;
+      }
+
+      /* ---------- Map ---------- */
+      #map {
+        height: 100%;
+        min-height: 400px;
+        background: var(--bg);
+      }
+      .leaflet-popup-content-wrapper,
+      .leaflet-popup-tip {
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--line);
+      }
+      .leaflet-popup-content-wrapper {
+        border-radius: 3px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+      }
+      .leaflet-popup-close-button {
+        color: var(--ink-3) !important;
+      }
+      .leaflet-bar a {
+        background: var(--panel);
+        color: var(--ink);
+        border-color: var(--line);
+      }
+      .leaflet-bar a:hover {
+        background: var(--panel-2);
+      }
+      .leaflet-control-attribution {
+        background: rgba(13, 17, 23, 0.8) !important;
+        color: var(--ink-3) !important;
+      }
+      .leaflet-control-attribution a {
+        color: var(--ink-2) !important;
+      }
+      .leaflet-popup-content {
+        margin: 12px 14px;
+        font-family: var(--sans);
+      }
+      .pp {
+        min-width: 210px;
+        font-size: 12px;
+      }
+      .pp-title {
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .pp-reason {
+        color: var(--ink-3);
+        font-family: var(--mono);
+        font-size: 11px;
+        margin: 2px 0 10px;
+      }
+      .pp-label {
+        font-size: 11px;
+        color: var(--ink-2);
+        margin-bottom: 4px;
+      }
+      .pp select.pp-select {
+        width: 100%;
+        padding: 5px 24px 5px 8px;
+      }
+      .pp hr {
+        border: 0;
+        border-top: 1px solid var(--line-2);
+        margin: 10px 0;
+      }
+      .stepper {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .stepper button {
+        width: 26px;
+        height: 26px;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        background: var(--panel-2);
+        font-family: var(--mono);
+        font-size: 15px;
+        cursor: pointer;
+        color: var(--ink);
+      }
+      .stepper button:hover {
+        border-color: var(--ink);
+      }
+      .stepper .q {
+        font-family: var(--mono);
+        font-weight: 600;
+        font-size: 15px;
+        min-width: 24px;
+        text-align: center;
+      }
+      .stepper .u {
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+      .map-legend {
+        background: rgba(20, 26, 34, 0.95);
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 8px 12px;
+        font-size: 11px;
+        font-family: var(--sans);
+        color: var(--ink);
+        line-height: 1.9;
+      }
+      .map-legend .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .map-legend .ln {
+        width: 16px;
+        height: 0;
+        border-top: 3px dashed #1a56db;
+      }
+      .pole-icon {
+        box-sizing: border-box;
+      }
+
+      /* ---------- Footer ---------- */
+      .panel-footer {
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+        padding: 10px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .footer-info {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-2);
+      }
+
+      /* ---------- Responsive ---------- */
+      @media (max-width: 900px) {
+        main {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .sidebar {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .right-panel {
+          height: 90vh;
+        }
+        .stats-row,
+        .meta-grid {
+          grid-template-columns: 1fr;
+        }
+        .stat,
+        .meta-grid > div {
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        .stat:last-child,
+        .meta-grid > div:last-child {
+          border-bottom: 0;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div class="app-container">
-      <!-- HEADER -->
-      <header>
-        <div class="logo">
-          <div class="logo-icon">PK</div>
-          <div class="logo-text">Pole<span>Kit</span></div>
-          <div
-            style="
-              font-size: 10px;
-              color: var(--text);
-              font-family: &quot;JetBrains Mono&quot;, monospace;
-              letter-spacing: 0.5px;
-            "
-          >
-            by Riko Maulana
-          </div>
-        </div>
-        <div
-          id="projectBadge"
-          style="display: none"
-          class="project-badge"
-        ></div>
-      </header>
+    <header>
+      <div class="brand">
+        <span class="brand-name">PoleKit</span>
+        <span class="brand-by">by Riko Maulana</span>
+      </div>
+      <div id="projectBadge" class="project-badge" style="display: none"></div>
+    </header>
 
-      <!-- MAIN -->
-      <main>
-        <!-- SIDEBAR -->
-        <aside class="sidebar">
-          <!-- UPLOAD -->
-          <div>
-            <div class="section-label">KML / KMZ File</div>
+    <main>
+      <!-- SIDEBAR -->
+      <aside class="sidebar">
+        <div class="sidebar-scroll">
+          <div class="section">
+            <div class="section-title">File KML / KMZ</div>
             <div class="upload-zone" id="uploadZone">
               <input type="file" id="fileInput" accept=".kml,.kmz" />
-              <div class="upload-icon">📡</div>
-              <div class="upload-title">Drop File Here</div>
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
+              </svg>
+              <div class="upload-title">Pilih atau seret file ke sini</div>
               <div class="upload-sub">.kml / .kmz</div>
             </div>
-            <div id="fileInfo" style="display: none; margin-top: 10px"></div>
+            <div id="fileInfo" style="display: none"></div>
           </div>
 
-          <!-- PROJECT CONFIG -->
-          <div>
-            <div class="section-label">Project Config</div>
-            <div class="config-card">
-              <div class="field-group">
-                <div class="field-label">NAMA PROJECT</div>
-                <input
-                  type="text"
-                  class="field-input"
-                  id="projectName"
-                  placeholder="e.g. Backbone Surge X FTTH NRO-2 3456KM - RUAS JATINEGARA_CIKAMPEK"
-                />
+          <div class="section">
+            <div class="section-title">Konfigurasi project</div>
+            <div class="field">
+              <label class="field-label" for="projectName">Nama project</label>
+              <input
+                type="text"
+                class="input"
+                id="projectName"
+                placeholder="mis. Backbone Surge X FTTH NRO-2 3456KM - RUAS JATINEGARA_CIKAMPEK"
+              />
+            </div>
+            <div class="field">
+              <label class="field-label" for="ispName">ISP / client</label>
+              <input
+                type="text"
+                class="input"
+                id="ispName"
+                placeholder="mis. Surge, Indihome, MyRepublic"
+              />
+            </div>
+            <div class="field">
+              <label class="field-label" for="poleKeyword"
+                >Nama tiang di KML/KMZ</label
+              >
+              <input
+                type="text"
+                class="input"
+                id="poleKeyword"
+                placeholder="mis. TE, TN, TB, Pole"
+              />
+              <div class="field-hint">
+                Bisa lebih dari satu, pisahkan dengan koma (mis. TB, TE).
               </div>
-              <div class="field-group">
-                <div class="field-label">ISP / CLIENT</div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="cableKeyword"
+                >Nama kabel di KML/KMZ</label
+              >
+              <input
+                type="text"
+                class="input"
+                id="cableKeyword"
+                placeholder="mis. ADSS, New FO 48C, AC-OF"
+              />
+              <div class="field-hint">Sesuaikan dengan nama LineString.</div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">Parameter perhitungan</div>
+            <div class="field">
+              <label class="field-label" for="thresholdSlider"
+                >Threshold sudut dead end</label
+              >
+              <div class="slider-row">
                 <input
-                  type="text"
-                  class="field-input"
-                  id="ispName"
-                  placeholder="e.g. Surge, Indihome, MyRepublic..."
-                />
-              </div>
-              <div class="field-group">
-                <div class="field-label">NAMA TIANG DI KML/KMZ</div>
-                <input
-                  type="text"
-                  class="field-input"
-                  id="poleKeyword"
-                  placeholder="e.g. TE, TN, TB, Pole..."
-                  value=""
-                />
-                <div
-                  style="
-                    font-size: 11px;
-                    color: var(--text-dim);
-                    font-family: &quot;JetBrains Mono&quot;, monospace;
+                  type="range"
+                  id="thresholdSlider"
+                  min="5"
+                  max="60"
+                  value="30"
+                  oninput="
+                    document.getElementById('thresholdVal').textContent =
+                      this.value + '°'
                   "
-                >
-                  Bisa isi lebih dari 1, pisahkan dengan koma (mis. TB, TE)
-                </div>
-              </div>
-              <div class="field-group">
-                <div class="field-label">NAMA KABEL DI KML/KMZ</div>
-                <input
-                  type="text"
-                  class="field-input"
-                  id="cableKeyword"
-                  placeholder="e.g. ADSS, New FO 48C, AC-OF..."
-                  value=""
                 />
-                <div
-                  style="
-                    font-size: 11px;
-                    color: var(--text-dim);
-                    font-family: &quot;JetBrains Mono&quot;, monospace;
-                  "
-                >
-                  Sesuaikan dengan nama LineString
-                </div>
+                <div class="slider-val" id="thresholdVal">30°</div>
               </div>
-              <div class="field-group">
-                <div class="field-label">THRESHOLD SUDUT DEAD END</div>
-                <div class="threshold-row">
-                  <input
-                    type="range"
-                    id="thresholdSlider"
-                    min="5"
-                    max="60"
-                    value="30"
-                    oninput="
-                      document.getElementById('thresholdVal').textContent =
-                        this.value + '°'
-                    "
-                  />
-                  <div class="threshold-display" id="thresholdVal">30°</div>
-                </div>
-                <div
-                  style="
-                    font-size: 11px;
-                    color: var(--text-dim);
-                    font-family: &quot;JetBrains Mono&quot;, monospace;
-                    margin-top: 4px;
-                  "
-                >
-                  Sudut belok > threshold → Dead End
-                </div>
+              <div class="field-hint">
+                Sudut belok lebih besar dari threshold menjadi Dead End.
               </div>
-              <div class="field-group">
-                <div class="field-label">INTERVAL TIANG TARIK (DEAD END)</div>
-                <input
-                  type="number"
-                  class="field-input"
-                  id="deadEndInterval"
-                  value="5"
-                  min="2"
-                  max="20"
-                />
-                <div
-                  style="
-                    font-size: 11px;
-                    color: var(--text-dim);
-                    font-family: &quot;JetBrains Mono&quot;, monospace;
-                  "
-                >
-                  Otomatis Dead End tiap tiang ke-N di sepanjang rute (standar 1:4–1:5), meski sudutnya lurus. Tetap bisa direvisi manual di tabel/peta.
-                </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="deadEndInterval"
+                >Interval tiang tarik</label
+              >
+              <input
+                type="number"
+                class="input"
+                id="deadEndInterval"
+                value="5"
+                min="2"
+                max="20"
+              />
+              <div class="field-hint">
+                Dead End otomatis tiap tiang ke-N di sepanjang rute (standar
+                1:4–1:5), meski sudutnya lurus. Tetap bisa direvisi manual di
+                tabel atau peta.
               </div>
-              <div class="field-group">
-                <div class="field-label">TOLERANSI SAMBUNG SEGMEN (METER)</div>
-                <input
-                  type="number"
-                  class="field-input"
-                  id="joinTolerance"
-                  value="15"
-                  min="0"
-                  max="500"
-                />
-                <div
-                  style="
-                    font-size: 11px;
-                    color: var(--text-dim);
-                    font-family: &quot;JetBrains Mono&quot;, monospace;
-                  "
-                >
-                  Kalau project punya banyak LineString terpisah, ujung-ujung yang jaraknya di bawah ini otomatis disambung jadi 1 rute. Kalau beda rute fisik (jauh), pola Dead End akan reset sendiri.
-                </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="joinTolerance"
+                >Toleransi sambung segmen (meter)</label
+              >
+              <input
+                type="number"
+                class="input"
+                id="joinTolerance"
+                value="15"
+                min="0"
+                max="500"
+              />
+              <div class="field-hint">
+                Ujung LineString yang jaraknya di bawah nilai ini disambung jadi
+                satu rute. Rute fisik yang berjauhan dihitung terpisah dan pola
+                Dead End di-reset.
               </div>
             </div>
           </div>
 
-          <!-- ACCESSORIES -->
-          <div>
-            <div class="section-label">Konfigurasi Aksesori</div>
-            <div class="config-card">
-              <div class="acc-simple-row">
-                <div class="acc-simple-label">
-                  <span class="acc-type-badge badge-sus">SUS</span>
-                  Suspension Clamp
-                </div>
-                <div class="acc-simple-qty">
-                  <div class="field-label">QTY / TIANG</div>
-                  <input
-                    type="number"
-                    class="field-input"
-                    id="qtySuspension"
-                    value="1"
-                    min="1"
-                    max="99"
-                  />
-                </div>
+          <div class="section">
+            <div class="section-title">Aksesori</div>
+            <div class="acc-row">
+              <div class="acc-name">
+                <span class="mk mk-sus"></span>Suspension clamp
               </div>
-              <div class="acc-simple-row">
-                <div class="acc-simple-label">
-                  <span class="acc-type-badge badge-de">DE</span>
-                  Dead End Clamp
-                </div>
-                <div class="acc-simple-qty">
-                  <div class="field-label">QTY / TIANG</div>
-                  <input
-                    type="number"
-                    class="field-input"
-                    id="qtyDeadEnd"
-                    value="2"
-                    min="1"
-                    max="99"
-                  />
-                </div>
+              <input
+                type="number"
+                class="input"
+                id="qtySuspension"
+                value="1"
+                min="1"
+                max="99"
+                aria-label="Qty suspension clamp per tiang"
+              />
+              <div class="qty-caption">pcs / tiang</div>
+            </div>
+            <div class="acc-row">
+              <div class="acc-name">
+                <span class="mk mk-de"></span>Dead end clamp
               </div>
+              <input
+                type="number"
+                class="input"
+                id="qtyDeadEnd"
+                value="2"
+                min="1"
+                max="99"
+                aria-label="Qty dead end clamp per tiang"
+              />
+              <div class="qty-caption">pcs / tiang</div>
             </div>
-          </div>
-
-          <!-- CALCULATE -->
-          <button class="btn-calc" id="calcBtn" onclick="calculate()" disabled>
-            <span>⚡</span><span>Hitung Aksesori</span>
-          </button>
-        </aside>
-
-        <!-- RIGHT PANEL -->
-        <div class="right-panel">
-          <!-- TABS -->
-          <div class="tabs">
-            <div class="tab active" onclick="switchTab('table', this)">
-              📋 Tabel Per Tiang
-            </div>
-            <div class="tab" onclick="switchTab('map', this)">
-              🗺️ Visualisasi Peta
-            </div>
-            <div class="tab" onclick="switchTab('summary', this)">
-              📊 Rekap Total
-            </div>
-          </div>
-
-          <!-- TAB CONTENT -->
-          <div class="tab-content">
-            <div class="tab-pane active" id="pane-table">
-              <div id="tableContent" style="height: 100%">
-                <div class="empty-state">
-                  <div class="empty-icon">📂</div>
-                  <div class="empty-title">Belum ada data</div>
-                  <div class="empty-sub">
-                    Upload file KML/KMZ dan klik "Hitung Aksesori"
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="tab-pane" id="pane-map">
-              <div id="map"></div>
-            </div>
-
-            <div class="tab-pane" id="pane-summary">
-              <div id="summaryContent" style="height: 100%">
-                <div class="empty-state">
-                  <div class="empty-icon">📊</div>
-                  <div class="empty-title">Belum ada rekap</div>
-                  <div class="empty-sub">
-                    Hitung dulu untuk melihat total kebutuhan aksesori
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- FOOTER -->
-          <div class="panel-footer">
-            <div class="footer-info" id="footerInfo">
-              — Belum ada kalkulasi —
-            </div>
-            <button
-              class="btn-export"
-              id="exportBtn"
-              onclick="exportExcel()"
-              disabled
-            >
-              ⬇ Export Excel
-            </button>
           </div>
         </div>
-      </main>
-    </div>
 
-    <!-- LIBRARIES -->
+        <div class="sidebar-action">
+          <button
+            class="btn-primary"
+            id="calcBtn"
+            onclick="calculate()"
+            disabled
+          >
+            Hitung aksesori
+          </button>
+        </div>
+      </aside>
+
+      <!-- RIGHT PANEL -->
+      <div class="right-panel">
+        <div class="tabs" role="tablist">
+          <button class="tab active" onclick="switchTab('table', this)">
+            Tabel per tiang
+          </button>
+          <button class="tab" onclick="switchTab('map', this)">Peta</button>
+          <button class="tab" onclick="switchTab('summary', this)">
+            Rekap total
+          </button>
+        </div>
+
+        <div class="tab-content">
+          <div class="tab-pane active" id="pane-table">
+            <div id="tableContent" style="height: 100%">
+              <div class="empty-state">
+                <div class="empty-title">Belum ada data</div>
+                <div class="empty-sub">
+                  Upload file KML/KMZ, isi nama tiang dan kabel, lalu klik
+                  “Hitung aksesori”.
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="tab-pane" id="pane-map"><div id="map"></div></div>
+          <div class="tab-pane" id="pane-summary">
+            <div id="summaryContent" style="height: 100%">
+              <div class="empty-state">
+                <div class="empty-title">Belum ada rekap</div>
+                <div class="empty-sub">
+                  Hitung dulu untuk melihat total kebutuhan aksesori.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <div class="footer-info" id="footerInfo">Belum ada kalkulasi</div>
+          <button
+            class="btn-secondary"
+            id="exportBtn"
+            onclick="exportExcel()"
+            disabled
+          >
+            Export Excel
+          </button>
+        </div>
+      </div>
+    </main>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
-    <!-- APP SCRIPTS (urutan penting!) -->
-    <script src="js/config.js"></script>
-    <script src="js/parser.js"></script>
-    <script src="js/calculator.js"></script>
-    <script src="js/renderer.js"></script>
-    <script src="js/exporter.js"></script>
-    <script src="js/app.js"></script>
+    <script>
+      // ============================================================
+      // STATE
+      // ============================================================
+      let kmlData = null;
+      let calcResults = null;
+      let mapInstance = null;
+      let mapLayers = [];
+      let markerMap = {}; // poleNo → marker instance
+      let lastRouteInfo = { chainCount: 0, segmentCount: 0 };
+
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+
+      // Fixed accessories — qty diambil langsung dari input HTML
+      function getSuspensionQty() {
+        return parseInt(document.getElementById("qtySuspension").value) || 1;
+      }
+      function getDeadEndQty() {
+        return parseInt(document.getElementById("qtyDeadEnd").value) || 2;
+      }
+
+      function calcAccDetail(poleType) {
+        return {
+          "Suspension Clamp":
+            poleType === "suspension" ? getSuspensionQty() : 0,
+          "Dead End Clamp": poleType === "dead_end" ? getDeadEndQty() : 0,
+        };
+      }
+
+      // ============================================================
+      // KML PARSING
+      // ============================================================
+      const KML_NS = "http://www.opengis.net/kml/2.2";
+
+      function getKMLName(el) {
+        const n = el.getElementsByTagNameNS(KML_NS, "name")[0];
+        return n ? n.textContent.trim() : "";
+      }
+
+      function parseCoords(text) {
+        return text
+          .trim()
+          .split(/\s+/)
+          .map((c) => {
+            const p = c.split(",");
+            return { lon: parseFloat(p[0]), lat: parseFloat(p[1]) };
+          })
+          .filter((p) => !isNaN(p.lon) && !isNaN(p.lat));
+      }
+
+      function getPoleKeyword() {
+        return document.getElementById("poleKeyword").value.trim();
+      }
+
+      // Bisa isi banyak keyword sekaligus, dipisah koma. Contoh: "TB, TE, Pole"
+      function getPoleKeywords() {
+        return getPoleKeyword()
+          .split(",")
+          .map((k) => k.trim().toLowerCase())
+          .filter((k) => k.length > 0);
+      }
+
+      function getCableKeyword() {
+        return document.getElementById("cableKeyword").value.trim();
+      }
+
+      function extractPoles(xml) {
+        const keywords = getPoleKeywords();
+        const poles = [];
+        const placemarks = xml.getElementsByTagNameNS(KML_NS, "Placemark");
+        for (let pm of placemarks) {
+          const rawName = getKMLName(pm);
+          const name = rawName.toLowerCase();
+          if (keywords.some((kw) => name.includes(kw))) {
+            const coordEl = pm.getElementsByTagNameNS(KML_NS, "coordinates")[0];
+            if (coordEl) {
+              const pts = parseCoords(coordEl.textContent);
+              if (pts.length > 0) poles.push({ ...pts[0], name: rawName });
+            }
+          }
+        }
+        return poles;
+      }
+
+      function extractCable(xml) {
+        const kw = getCableKeyword().toLowerCase();
+        const segments = [];
+        const placemarks = xml.getElementsByTagNameNS(KML_NS, "Placemark");
+        for (let pm of placemarks) {
+          const name = getKMLName(pm).toLowerCase();
+          if (name.includes(kw)) {
+            const lineEls = pm.getElementsByTagNameNS(KML_NS, "LineString");
+            for (let line of lineEls) {
+              const coordEl = line.getElementsByTagNameNS(
+                KML_NS,
+                "coordinates",
+              )[0];
+              if (coordEl) {
+                const pts = parseCoords(coordEl.textContent);
+                if (pts.length > 0) segments.push(pts);
+              }
+            }
+          }
+        }
+        return segments;
+      }
+
+      function countCablePoints(segments) {
+        return segments.reduce((sum, s) => sum + s.length, 0);
+      }
+
+      function parseKMLText(text) {
+        const parser = new DOMParser();
+        return parser.parseFromString(text, "text/xml");
+      }
+
+      // ============================================================
+      // GEOMETRY
+      // ============================================================
+      function dist(p1, p2) {
+        const dx = p1.lon - p2.lon,
+          dy = p1.lat - p2.lat;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      function bearing(p1, p2) {
+        return (Math.atan2(p2.lon - p1.lon, p2.lat - p1.lat) * 180) / Math.PI;
+      }
+
+      function angleBetween(b1, b2) {
+        let diff = Math.abs(b1 - b2) % 360;
+        return diff > 180 ? 360 - diff : diff;
+      }
+
+      function distMeters(p1, p2) {
+        return dist(p1, p2) * 111000;
+      }
+
+      // ============================================================
+      // GABUNGKAN BANYAK LINESTRING JADI RUTE LOGIS (ROUTE CHAIN)
+      // ============================================================
+      function buildRouteChains(segments, toleranceMeters) {
+        const pool = segments
+          .filter((s) => s.length > 0)
+          .map((s) => ({ points: s, used: false }));
+
+        const chains = [];
+
+        for (let i = 0; i < pool.length; i++) {
+          if (pool[i].used) continue;
+          pool[i].used = true;
+          let chain = [...pool[i].points];
+
+          let extended = true;
+          while (extended) {
+            extended = false;
+            let best = null;
+
+            for (let j = 0; j < pool.length; j++) {
+              if (pool[j].used) continue;
+              const seg = pool[j].points;
+              const segStart = seg[0];
+              const segEnd = seg[seg.length - 1];
+              const chainHead = chain[0];
+              const chainTail = chain[chain.length - 1];
+
+              const candidates = [
+                {
+                  d: distMeters(chainTail, segStart),
+                  atHead: false,
+                  reversed: false,
+                },
+                {
+                  d: distMeters(chainTail, segEnd),
+                  atHead: false,
+                  reversed: true,
+                },
+                {
+                  d: distMeters(chainHead, segEnd),
+                  atHead: true,
+                  reversed: false,
+                },
+                {
+                  d: distMeters(chainHead, segStart),
+                  atHead: true,
+                  reversed: true,
+                },
+              ];
+
+              for (const c of candidates) {
+                if (c.d <= toleranceMeters && (!best || c.d < best.d)) {
+                  best = { ...c, idx: j };
+                }
+              }
+            }
+
+            if (best) {
+              const seg = pool[best.idx].points;
+              const toAdd = best.reversed ? [...seg].reverse() : seg;
+              chain = best.atHead ? [...toAdd, ...chain] : [...chain, ...toAdd];
+              pool[best.idx].used = true;
+              extended = true;
+            }
+          }
+
+          chains.push(chain);
+        }
+
+        return chains;
+      }
+
+      // ============================================================
+      // CALCULATOR
+      // ============================================================
+      function calculate() {
+        if (!kmlData) return;
+
+        const poleKw = getPoleKeywords().length > 0;
+        const cableKw = document.getElementById("cableKeyword").value.trim();
+
+        if (!poleKw) {
+          alert("Isi dulu NAMA TIANG DI KML/KMZ sebelum menghitung.");
+          document.getElementById("poleKeyword").focus();
+          return;
+        }
+        if (!cableKw) {
+          alert("Isi dulu NAMA KABEL DI KML/KMZ sebelum menghitung.");
+          document.getElementById("cableKeyword").focus();
+          return;
+        }
+
+        const threshold = parseInt(
+          document.getElementById("thresholdSlider").value,
+        );
+        const intervalInput = parseInt(
+          document.getElementById("deadEndInterval").value,
+        );
+        const interval = intervalInput >= 2 ? intervalInput : 5;
+
+        const joinToleranceInput = parseInt(
+          document.getElementById("joinTolerance").value,
+        );
+        const joinTolerance = joinToleranceInput >= 0 ? joinToleranceInput : 15;
+
+        const poles = extractPoles(kmlData);
+        const cableSegments = extractCable(kmlData);
+
+        if (poles.length === 0) {
+          alert(
+            "Tidak ada tiang ditemukan. Cek keyword nama tiang di Project Config.",
+          );
+          return;
+        }
+        if (countCablePoints(cableSegments) === 0) {
+          alert(
+            "Tidak ada jalur kabel ditemukan. Cek keyword nama kabel di Project Config.",
+          );
+          return;
+        }
+
+        // TAHAP 1: gabungkan semua LineString jadi rute logis (chain).
+        const chains = buildRouteChains(cableSegments, joinTolerance);
+
+        // TAHAP 2: snap tiap tiang ke titik terdekat di ANTARA SEMUA chain
+        const snapped = poles.map((pole) => {
+          let minD = Infinity,
+            nearestChain = -1,
+            nearestIdx = -1;
+          chains.forEach((chain, cIdx) => {
+            chain.forEach((cp, j) => {
+              const d = dist(pole, cp);
+              if (d < minD) {
+                minD = d;
+                nearestChain = cIdx;
+                nearestIdx = j;
+              }
+            });
+          });
+
+          const chain = chains[nearestChain];
+          const isEnd = nearestIdx === 0 || nearestIdx === chain.length - 1;
+          let angle = null;
+
+          if (!isEnd) {
+            const b1 = bearing(chain[nearestIdx - 1], chain[nearestIdx]);
+            const b2 = bearing(chain[nearestIdx], chain[nearestIdx + 1]);
+            angle = angleBetween(b1, b2);
+          }
+
+          return {
+            pole,
+            nearestChain,
+            nearestIdx,
+            isEnd,
+            angle,
+            snapDist: minD * 111000,
+          };
+        });
+
+        // TAHAP 3: urutkan tiap tiang berdasarkan posisi fisiknya di chain-nya
+        snapped.sort((a, b) => {
+          if (a.nearestChain !== b.nearestChain)
+            return a.nearestChain - b.nearestChain;
+          return a.nearestIdx - b.nearestIdx;
+        });
+
+        // TAHAP 4: tentukan tipe tiang (pola 1:N di-reset per chain)
+        const chainCounters = {};
+        const results = snapped.map((s, idx) => {
+          const chainNo = s.nearestChain + 1;
+          chainCounters[s.nearestChain] =
+            (chainCounters[s.nearestChain] || 0) + 1;
+          const orderInChain = chainCounters[s.nearestChain];
+          const isTensionPole = (orderInChain - 1) % interval === 0;
+
+          let poleType, reason;
+          if (s.isEnd) {
+            poleType = "dead_end";
+            reason = "Ujung jalur";
+          } else if (s.angle !== null && s.angle > threshold) {
+            poleType = "dead_end";
+            reason = `Sudut ${s.angle.toFixed(1)}°`;
+          } else if (isTensionPole) {
+            poleType = "dead_end";
+            reason = `Tiang tarik (pola 1:${interval})`;
+          } else {
+            poleType = "suspension";
+            reason =
+              s.angle !== null
+                ? `Sudut ${s.angle.toFixed(1)}°`
+                : "Tengah jalur";
+          }
+
+          const accDetail = calcAccDetail(poleType);
+
+          return {
+            no: idx + 1,
+            chainNo,
+            orderInChain,
+            poleName: s.pole.name || "",
+            lon: s.pole.lon,
+            lat: s.pole.lat,
+            poleType,
+            autoType: poleType,
+            reason,
+            angle: s.angle,
+            snapDist: s.snapDist,
+            accDetail,
+            isOverride: false,
+          };
+        });
+
+        calcResults = results;
+
+        const pname = document.getElementById("projectName").value;
+        if (pname) {
+          const badge = document.getElementById("projectBadge");
+          badge.textContent = pname;
+          badge.style.display = "block";
+        }
+
+        renderTable(results);
+        renderSummary(results);
+        renderMap(results, cableSegments, true);
+
+        lastRouteInfo = {
+          chainCount: chains.length,
+          segmentCount: cableSegments.length,
+        };
+        updateFooter(results);
+        document.getElementById("exportBtn").disabled = false;
+      }
+
+      // ============================================================
+      // RENDER TABLE
+      // ============================================================
+      const MK = {
+        dead_end: '<span class="mk mk-de"></span>',
+        suspension: '<span class="mk mk-sus"></span>',
+      };
+
+      function sumAcc(results, name) {
+        return results.reduce((s, r) => s + (r.accDetail[name] || 0), 0);
+      }
+
+      function renderTable(results) {
+        const accNames = ["Suspension Clamp", "Dead End Clamp"];
+        const container = document.getElementById("tableContent");
+        const threshold = parseInt(
+          document.getElementById("thresholdSlider").value,
+        );
+
+        const headerHtml =
+          [
+            "No",
+            "Nama tiang (KML)",
+            "Grup rute",
+            "Koordinat",
+            "Tipe tiang",
+            "Keterangan",
+          ]
+            .map((h) => `<th>${h}</th>`)
+            .join("") +
+          accNames.map((h) => `<th class="num">${h}</th>`).join("");
+
+        const rowsHtml = results
+          .map((r) => {
+            const isDe = r.poleType === "dead_end";
+            const high = r.angle !== null && r.angle > threshold;
+
+            const typeDropdown = `
+              <select class="type-select ${isDe ? "de" : ""}" onchange="overridePoleType(${r.no}, this.value)" aria-label="Tipe tiang ${r.no}">
+                <option value="suspension" ${!isDe ? "selected" : ""}>Suspension</option>
+                <option value="dead_end" ${isDe ? "selected" : ""}>Dead End</option>
+              </select>`;
+
+            const accCells = accNames
+              .map((name) => {
+                const qty = r.accDetail[name] || 0;
+                return `<td class="num ${qty === 0 ? "dim" : ""}">${qty > 0 ? qty : "–"}</td>`;
+              })
+              .join("");
+
+            return `<tr id="row-${r.no}">
+              <td class="mono dim">${String(r.no).padStart(3, "0")}</td>
+              <td class="mono">${r.poleName ? esc(r.poleName) : "–"}</td>
+              <td class="mono dim">R${r.chainNo} / #${r.orderInChain}</td>
+              <td class="mono dim">${r.lon.toFixed(6)}, ${r.lat.toFixed(6)}</td>
+              <td>${typeDropdown}</td>
+              <td class="mono ${high ? "warn" : "dim"}">${esc(r.reason)}${r.isOverride ? '<span class="manual-tag">manual</span>' : ""}</td>
+              ${accCells}
+            </tr>`;
+          })
+          .join("");
+
+        container.innerHTML = `
+          <div class="pane-body">
+            ${buildStatsCards(results)}
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr>${headerHtml}</tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+
+      // ============================================================
+      // OVERRIDE POLE TYPE
+      // ============================================================
+      function overridePoleType(poleNo, newType) {
+        const idx = calcResults.findIndex((r) => r.no === poleNo);
+        if (idx === -1) return;
+
+        const r = calcResults[idx];
+        const isOverride = newType !== r.autoType;
+        const accDetail = calcAccDetail(newType);
+
+        calcResults[idx] = { ...r, poleType: newType, accDetail, isOverride };
+
+        const marker = markerMap[poleNo];
+        if (marker) {
+          marker.setIcon(makeMarkerIcon(calcResults[idx]));
+          marker.setPopupContent(buildPopupContent(calcResults[idx]));
+        }
+
+        renderTable(calcResults);
+        renderSummary(calcResults);
+        updateFooter(calcResults);
+      }
+
+      function buildStatsCards(results) {
+        const deCount = results.filter((r) => r.poleType === "dead_end").length;
+        const susCount = results.filter(
+          (r) => r.poleType === "suspension",
+        ).length;
+        const susTotal = sumAcc(results, "Suspension Clamp");
+        const deTotal = sumAcc(results, "Dead End Clamp");
+
+        return `
+          <div class="stats-row">
+            <div class="stat">
+              <div class="stat-label">Total tiang</div>
+              <div class="stat-value">${results.length}</div>
+              <div class="stat-sub">${deCount} dead end, ${susCount} suspension</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">${MK.suspension}Suspension clamp</div>
+              <div class="stat-value">${susTotal}</div>
+              <div class="stat-sub">pcs total</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">${MK.dead_end}Dead end clamp</div>
+              <div class="stat-value">${deTotal}</div>
+              <div class="stat-sub">pcs total</div>
+            </div>
+          </div>`;
+      }
+
+      function renderSummary(results) {
+        const deCount = results.filter((r) => r.poleType === "dead_end").length;
+        const susCount = results.filter(
+          (r) => r.poleType === "suspension",
+        ).length;
+        const threshold = document.getElementById("thresholdSlider").value;
+        const project = document.getElementById("projectName").value || "–";
+        const isp = document.getElementById("ispName").value || "–";
+
+        const susQty = getSuspensionQty();
+        const deQty = getDeadEndQty();
+        const susTotal = sumAcc(results, "Suspension Clamp");
+        const deTotal = sumAcc(results, "Dead End Clamp");
+        const grandTotal = susTotal + deTotal;
+
+        document.getElementById("summaryContent").innerHTML = `
+          <div class="pane-body">
+            <div class="meta-grid">
+              <div><div class="field-label">Project</div><div class="v">${esc(project)}</div></div>
+              <div><div class="field-label">ISP / client</div><div class="v">${esc(isp)}</div></div>
+              <div><div class="field-label">Threshold sudut</div><div class="v mono">&gt; ${esc(threshold)}°</div></div>
+            </div>
+            <div class="stats-row" style="--cols:2">
+              <div class="stat"><div class="stat-label">${MK.suspension}Tiang suspension</div><div class="stat-value">${susCount}</div></div>
+              <div class="stat"><div class="stat-label">${MK.dead_end}Tiang dead end</div><div class="stat-value">${deCount}</div></div>
+            </div>
+            <div class="section-heading">Rekap kebutuhan aksesori</div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Aksesori</th><th>Berlaku untuk</th><th class="num">Qty / tiang</th><th class="num">Jumlah tiang</th><th class="num">Total (pcs)</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Suspension Clamp</td>
+                    <td><span style="display:inline-flex;align-items:center;gap:7px">${MK.suspension}Suspension</span></td>
+                    <td class="num">${susQty}</td>
+                    <td class="num">${susCount}</td>
+                    <td class="num"><b>${susTotal}</b></td>
+                  </tr>
+                  <tr>
+                    <td>Dead End Clamp</td>
+                    <td><span style="display:inline-flex;align-items:center;gap:7px">${MK.dead_end}Dead End</span></td>
+                    <td class="num">${deQty}</td>
+                    <td class="num">${deCount}</td>
+                    <td class="num"><b>${deTotal}</b></td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr><td colspan="4">Grand total aksesori</td><td class="num" style="font-size:15px">${grandTotal}</td></tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>`;
+      }
+
+      // ============================================================
+      // MAP POPUP & MARKER
+      // ============================================================
+      function stepperHtml(r, name, key, qty) {
+        return `
+          <div style="margin-top:8px">
+            <div class="pp-label">${name}</div>
+            <div class="stepper">
+              <button onclick="adjustAccQty(${r.no},'${name}',-1)" aria-label="Kurangi">−</button>
+              <span class="q" id="${key}-qty-${r.no}">${qty}</span>
+              <button onclick="adjustAccQty(${r.no},'${name}',1)" aria-label="Tambah">+</button>
+              <span class="u">pcs</span>
+            </div>
+          </div>`;
+      }
+
+      function buildPopupContent(r) {
+        const isDe = r.poleType === "dead_end";
+        const susQty = r.accDetail["Suspension Clamp"] || 0;
+        const deQty = r.accDetail["Dead End Clamp"] || 0;
+        const tag = r.isOverride
+          ? '<span class="manual-tag">manual</span>'
+          : "";
+
+        return `
+          <div class="pp">
+            <div class="pp-title">${r.poleName ? esc(r.poleName) : "Tiang #" + String(r.no).padStart(3, "0")}${tag}</div>
+            <div class="pp-reason">${esc(r.reason)}</div>
+            <div class="pp-label">Tipe tiang</div>
+            <select class="pp-select ${isDe ? "de" : ""}" onchange="overridePoleTypeFromMap(${r.no},this.value)">
+              <option value="suspension" ${!isDe ? "selected" : ""}>Suspension</option>
+              <option value="dead_end" ${isDe ? "selected" : ""}>Dead End</option>
+            </select>
+            <hr />
+            ${susQty > 0 ? stepperHtml(r, "Suspension Clamp", "sus", susQty) : ""}
+            ${deQty > 0 ? stepperHtml(r, "Dead End Clamp", "de", deQty) : ""}
+          </div>`;
+      }
+
+      function makeMarkerIcon(r) {
+        const isDe = r.poleType === "dead_end";
+        const base = isDe
+          ? "width:11px;height:11px;background:#5b9dff;border:2px solid #0d1117;border-radius:1px;"
+          : "width:11px;height:11px;background:#e6e9ef;border:2px solid #0d1117;border-radius:50%;";
+        const ring = r.isOverride
+          ? "box-shadow:0 0 0 2px #0d1117,0 0 0 3.5px #e6e9ef;"
+          : "box-shadow:0 0 0 1px rgba(0,0,0,0.6);";
+        return L.divIcon({
+          className: "pole-icon",
+          html: `<div style="${base}${ring}"></div>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        });
+      }
+
+      // ============================================================
+      // RENDER MAP
+      // ============================================================
+      function renderMap(results, cableSegments, fitView = false) {
+        if (!mapInstance) {
+          mapInstance = L.map("map", { zoomControl: true });
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: "© OpenStreetMap",
+            maxZoom: 19,
+          }).addTo(mapInstance);
+        }
+
+        mapLayers.forEach((l) => mapInstance.removeLayer(l));
+        mapLayers = [];
+        markerMap = {};
+
+        cableSegments.forEach((seg) => {
+          if (seg.length > 1) {
+            const line = L.polyline(
+              seg.map((c) => [c.lat, c.lon]),
+              { color: "#1a56db", weight: 3, opacity: 0.9, dashArray: "6,4" },
+            ).addTo(mapInstance);
+            mapLayers.push(line);
+          }
+        });
+
+        results.forEach((r) => {
+          const marker = L.marker([r.lat, r.lon], { icon: makeMarkerIcon(r) })
+            .bindPopup(buildPopupContent(r), { maxWidth: 260 })
+            .addTo(mapInstance);
+          markerMap[r.no] = marker;
+          mapLayers.push(marker);
+        });
+
+        if (fitView && results.length > 0) {
+          mapInstance.fitBounds(
+            L.latLngBounds(results.map((r) => [r.lat, r.lon])),
+            {
+              padding: [40, 40],
+            },
+          );
+        }
+
+        const existingLegend = document.querySelector(".map-legend");
+        if (existingLegend) existingLegend.remove();
+        const legend = L.control({ position: "bottomright" });
+        legend.onAdd = function () {
+          const div = L.DomUtil.create("div", "map-legend");
+          div.innerHTML = `
+            <div class="row">${MK.dead_end}Dead End</div>
+            <div class="row">${MK.suspension}Suspension</div>
+            <div class="row"><span class="ln"></span>Jalur kabel</div>`;
+          return div;
+        };
+        legend.addTo(mapInstance);
+        setTimeout(() => mapInstance.invalidateSize(), 100);
+      }
+
+      // ============================================================
+      // ADJUST ACC QTY FROM MAP POPUP
+      // ============================================================
+      function adjustAccQty(poleNo, accName, delta) {
+        const idx = calcResults.findIndex((r) => r.no === poleNo);
+        if (idx === -1) return;
+
+        const r = calcResults[idx];
+        const newQty = Math.max(0, (r.accDetail[accName] || 0) + delta);
+
+        calcResults[idx] = {
+          ...r,
+          accDetail: { ...r.accDetail, [accName]: newQty },
+          isOverride: true,
+        };
+
+        const elId =
+          accName === "Suspension Clamp"
+            ? `sus-qty-${poleNo}`
+            : `de-qty-${poleNo}`;
+        const el = document.getElementById(elId);
+        if (el) el.textContent = newQty;
+
+        const marker = markerMap[poleNo];
+        if (marker) marker.setPopupContent(buildPopupContent(calcResults[idx]));
+
+        renderTable(calcResults);
+        renderSummary(calcResults);
+        updateFooter(calcResults);
+      }
+
+      // ============================================================
+      // OVERRIDE FROM MAP POPUP
+      // ============================================================
+      function overridePoleTypeFromMap(poleNo, newType) {
+        const idx = calcResults.findIndex((r) => r.no === poleNo);
+        if (idx === -1) return;
+
+        const r = calcResults[idx];
+        const isOverride = newType !== r.autoType;
+        const freshDetail = calcAccDetail(newType);
+
+        // Pertahankan qty yang sudah di-adjust; kalau ganti tipe pakai default
+        const accDetail = {
+          "Suspension Clamp":
+            newType === "suspension"
+              ? r.poleType === "suspension"
+                ? r.accDetail["Suspension Clamp"]
+                : freshDetail["Suspension Clamp"]
+              : 0,
+          "Dead End Clamp":
+            newType === "dead_end"
+              ? r.poleType === "dead_end"
+                ? r.accDetail["Dead End Clamp"]
+                : freshDetail["Dead End Clamp"]
+              : 0,
+        };
+
+        calcResults[idx] = { ...r, poleType: newType, accDetail, isOverride };
+
+        const marker = markerMap[poleNo];
+        if (marker) {
+          marker.setIcon(makeMarkerIcon(calcResults[idx]));
+          marker.setPopupContent(buildPopupContent(calcResults[idx]));
+          marker.openPopup();
+        }
+
+        renderTable(calcResults);
+        renderSummary(calcResults);
+        updateFooter(calcResults);
+      }
+
+      // ============================================================
+      // FOOTER & TAB
+      // ============================================================
+      function updateFooter(results) {
+        const deCount = results.filter((r) => r.poleType === "dead_end").length;
+        const susCount = results.filter(
+          (r) => r.poleType === "suspension",
+        ).length;
+        const overrideCount = results.filter((r) => r.isOverride).length;
+        const threshold = document.getElementById("thresholdSlider").value;
+        const overrideNote =
+          overrideCount > 0 ? ` | ${overrideCount} manual override` : "";
+        const routeNote = lastRouteInfo.chainCount
+          ? ` | ${lastRouteInfo.chainCount} grup rute (${lastRouteInfo.segmentCount} segmen KML digabung)`
+          : "";
+        document.getElementById("footerInfo").textContent =
+          `${results.length} tiang | ${deCount} Dead End | ${susCount} Suspension | threshold ${threshold}°${routeNote}${overrideNote}`;
+      }
+
+      function switchTab(name, el) {
+        document
+          .querySelectorAll(".tab")
+          .forEach((t) => t.classList.remove("active"));
+        document
+          .querySelectorAll(".tab-pane")
+          .forEach((p) => p.classList.remove("active"));
+        el.classList.add("active");
+        document.getElementById("pane-" + name).classList.add("active");
+        if (name === "map" && mapInstance)
+          setTimeout(() => mapInstance.invalidateSize(), 50);
+      }
+
+      // ============================================================
+      // EXPORT EXCEL
+      // ============================================================
+      function exportExcel() {
+        if (!calcResults) return;
+
+        const wb = XLSX.utils.book_new();
+        const threshold = document.getElementById("thresholdSlider").value;
+        const project =
+          document.getElementById("projectName").value || "Project";
+        const isp = document.getElementById("ispName").value || "";
+        const susQty = getSuspensionQty();
+        const deQty = getDeadEndQty();
+
+        const headers = [
+          "No",
+          "Nama Tiang (KML)",
+          "Grup Rute",
+          "Urutan dalam Rute",
+          "Longitude",
+          "Latitude",
+          "Tipe Tiang",
+          "Keterangan",
+          "Override",
+          "Suspension Clamp (pcs)",
+          "Dead End Clamp (pcs)",
+        ];
+
+        const rows = calcResults.map((r) => [
+          r.no,
+          r.poleName || "",
+          r.chainNo,
+          r.orderInChain,
+          r.lon.toFixed(6),
+          r.lat.toFixed(6),
+          r.poleType === "dead_end" ? "Dead End" : "Suspension",
+          r.reason,
+          r.isOverride ? "Manual" : "Auto",
+          r.accDetail["Suspension Clamp"] || 0,
+          r.accDetail["Dead End Clamp"] || 0,
+        ]);
+
+        const ws1 = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+        ws1["!cols"] = [6, 18, 10, 16, 14, 14, 14, 16, 10, 22, 20].map((w) => ({
+          wch: w,
+        }));
+        XLSX.utils.book_append_sheet(wb, ws1, "Per Tiang");
+
+        const deCount = calcResults.filter(
+          (r) => r.poleType === "dead_end",
+        ).length;
+        const susCount = calcResults.filter(
+          (r) => r.poleType === "suspension",
+        ).length;
+        const susTotal = sumAcc(calcResults, "Suspension Clamp");
+        const deTotal = sumAcc(calcResults, "Dead End Clamp");
+        const grandTotal = susTotal + deTotal;
+
+        const rekapData = [
+          ["REKAP KEBUTUHAN AKSESORI"],
+          [],
+          ["Project", project],
+          ["ISP / Client", isp],
+          ["Threshold Sudut", `> ${threshold}°`],
+          ["Total Tiang", calcResults.length],
+          ["Tiang Dead End", deCount],
+          ["Tiang Suspension", susCount],
+          [],
+          [
+            "Aksesori",
+            "Berlaku Untuk",
+            "Qty/Tiang",
+            "Jumlah Tiang",
+            "Total Qty (pcs)",
+          ],
+          ["Suspension Clamp", "Suspension", susQty, susCount, susTotal],
+          ["Dead End Clamp", "Dead End", deQty, deCount, deTotal],
+          [],
+          ["GRAND TOTAL", "", "", "", grandTotal],
+        ];
+
+        const ws2 = XLSX.utils.aoa_to_sheet(rekapData);
+        ws2["!cols"] = [24, 16, 12, 16, 16].map((w) => ({ wch: w }));
+        XLSX.utils.book_append_sheet(wb, ws2, "Rekap");
+
+        const filename = `${project.replace(/[^a-zA-Z0-9]/g, "-")}_aksesori_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        XLSX.writeFile(wb, filename);
+      }
+
+      // ============================================================
+      // FILE UPLOAD
+      // ============================================================
+      const uploadZone = document.getElementById("uploadZone");
+      const fileInput = document.getElementById("fileInput");
+
+      uploadZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadZone.classList.add("dragover");
+      });
+      uploadZone.addEventListener("dragleave", () =>
+        uploadZone.classList.remove("dragover"),
+      );
+      uploadZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove("dragover");
+        const file = e.dataTransfer.files[0];
+        if (file) loadFile(file);
+      });
+      fileInput.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (file) loadFile(file);
+      });
+
+      function loadFile(file) {
+        const ext = file.name.split(".").pop().toLowerCase();
+        if (ext === "kml") {
+          const reader = new FileReader();
+          reader.onload = (e) => processKML(e.target.result, file.name);
+          reader.readAsText(file);
+        } else if (ext === "kmz") {
+          const reader = new FileReader();
+          reader.onload = (e) => processKMZ(e.target.result, file.name);
+          reader.readAsArrayBuffer(file);
+        } else {
+          alert("Format tidak didukung. Gunakan file .kml atau .kmz");
+        }
+      }
+
+      function processKML(text, filename) {
+        kmlData = parseKMLText(text);
+        showFileInfo(filename);
+      }
+
+      async function processKMZ(buffer, filename) {
+        try {
+          const zip = await JSZip.loadAsync(buffer);
+          const kmlFile =
+            zip.file("doc.kml") ||
+            Object.values(zip.files).find((f) => f.name.endsWith(".kml"));
+          if (!kmlFile) {
+            alert("Tidak ditemukan file KML di dalam KMZ.");
+            return;
+          }
+          const text = await kmlFile.async("string");
+          kmlData = parseKMLText(text);
+          showFileInfo(filename);
+        } catch (err) {
+          alert("Gagal membaca file KMZ: " + err.message);
+        }
+      }
+
+      function showFileInfo(filename) {
+        const poles = extractPoles(kmlData);
+        const cableSegments = extractCable(kmlData);
+        const cablePointCount = countCablePoints(cableSegments);
+
+        const info = document.getElementById("fileInfo");
+        info.style.display = "block";
+        info.innerHTML = `
+          <div class="file-meta">
+            <div><b>${poles.length}</b>tiang</div>
+            <div><b>${cableSegments.length}</b>segmen</div>
+            <div><b>${cablePointCount}</b>titik kabel</div>
+          </div>`;
+
+        document.getElementById("calcBtn").disabled = false;
+
+        uploadZone.querySelector(".upload-title").textContent = filename;
+        uploadZone.querySelector(".upload-sub").textContent =
+          "Klik untuk ganti file";
+      }
+
+      // Jumlah tiang/kabel di info file ikut berubah saat keyword diubah
+      ["poleKeyword", "cableKeyword"].forEach((id) =>
+        document.getElementById(id).addEventListener("input", () => {
+          if (kmlData)
+            showFileInfo(uploadZone.querySelector(".upload-title").textContent);
+        }),
+      );
+    </script>
   </body>
 </html>
