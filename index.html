@@ -716,10 +716,31 @@
       .map-legend .ln {
         width: 16px;
         height: 0;
-        border-top: 3px dashed #1a56db;
+        border-top: 4px solid #e60073;
+        box-shadow: 0 0 0 1px #fff;
       }
       .pole-icon {
         box-sizing: border-box;
+      }
+
+      .check {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 12px;
+        color: var(--ink-2);
+        cursor: pointer;
+      }
+      .notice {
+        border: 1px solid var(--danger);
+        border-radius: 3px;
+        color: var(--danger);
+        padding: 8px 12px;
+        margin-bottom: 16px;
+      }
+      td.far {
+        color: var(--danger);
+        font-weight: 600;
       }
 
       /* ---------- Footer ---------- */
@@ -889,6 +910,10 @@
                 1:4–1:5), meski sudutnya lurus. Tetap bisa direvisi manual di
                 tabel atau peta.
               </div>
+              <label class="check">
+                <input type="checkbox" id="resetAfterDe" />
+                Ulang hitungan 1:N setelah setiap Dead End
+              </label>
             </div>
             <div class="field">
               <label class="field-label" for="joinTolerance"
@@ -1022,6 +1047,9 @@
       let mapLayers = [];
       let markerMap = {}; // poleNo → marker instance
       let lastRouteInfo = { chainCount: 0, segmentCount: 0 };
+      let calcParams = null; // parameter yang dipakai saat terakhir "Hitung"
+      let isStale = false; // input berubah setelah hitung
+      const FAR_POLE_METERS = 20;
 
       const esc = (s) =>
         String(s).replace(
@@ -1047,18 +1075,23 @@
       function calcAccDetail(poleType) {
         return {
           "Suspension Clamp":
-            poleType === "suspension" ? getSuspensionQty() : 0,
-          "Dead End Clamp": poleType === "dead_end" ? getDeadEndQty() : 0,
+            poleType === "suspension" ? calcParams.susQty : 0,
+          "Dead End Clamp": poleType === "dead_end" ? calcParams.deQty : 0,
         };
+      }
+
+      function isCustomQty(r) {
+        const std = calcAccDetail(r.poleType);
+        return Object.keys(std).some((k) => std[k] !== r.accDetail[k]);
       }
 
       // ============================================================
       // KML PARSING
       // ============================================================
-      const KML_NS = "http://www.opengis.net/kml/2.2";
+      const KML_NS = "*"; // terima KML 2.0 / 2.1 / 2.2 / tanpa namespace
 
       function getKMLName(el) {
-        const n = el.getElementsByTagNameNS(KML_NS, "name")[0];
+        const n = Array.from(el.children).find((c) => c.localName === "name");
         return n ? n.textContent.trim() : "";
       }
 
@@ -1089,20 +1122,26 @@
         return document.getElementById("cableKeyword").value.trim();
       }
 
+      // Keyword harus berdiri sebagai kata: "TE" cocok dengan "TE", "TE-01",
+      // "TE01", tapi tidak dengan "Rute" atau "Selatan".
+      function matchesKeyword(name, kw) {
+        const safe = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(^|[^a-z0-9])${safe}(?![a-z])`, "i").test(name);
+      }
+
       function extractPoles(xml) {
         const keywords = getPoleKeywords();
         const poles = [];
         const placemarks = xml.getElementsByTagNameNS(KML_NS, "Placemark");
         for (let pm of placemarks) {
           const rawName = getKMLName(pm);
-          const name = rawName.toLowerCase();
-          if (keywords.some((kw) => name.includes(kw))) {
-            const coordEl = pm.getElementsByTagNameNS(KML_NS, "coordinates")[0];
-            if (coordEl) {
-              const pts = parseCoords(coordEl.textContent);
-              if (pts.length > 0) poles.push({ ...pts[0], name: rawName });
-            }
-          }
+          if (!keywords.some((kw) => matchesKeyword(rawName, kw))) continue;
+          const point = pm.getElementsByTagNameNS(KML_NS, "Point")[0];
+          if (!point) continue;
+          const coordEl = point.getElementsByTagNameNS(KML_NS, "coordinates")[0];
+          if (!coordEl) continue;
+          const pts = parseCoords(coordEl.textContent);
+          if (pts.length > 0) poles.push({ ...pts[0], name: rawName });
         }
         return poles;
       }
@@ -1136,29 +1175,58 @@
 
       function parseKMLText(text) {
         const parser = new DOMParser();
-        return parser.parseFromString(text, "text/xml");
+        const xml = parser.parseFromString(text, "text/xml");
+        if (xml.getElementsByTagName("parsererror").length > 0) return null;
+        return xml;
       }
 
       // ============================================================
       // GEOMETRY
       // ============================================================
-      function dist(p1, p2) {
-        const dx = p1.lon - p2.lon,
-          dy = p1.lat - p2.lat;
-        return Math.sqrt(dx * dx + dy * dy);
+      // Proyeksi lokal ke meter; derajat bujur dikoreksi sesuai lintang.
+      function toXY(from, to) {
+        const k = Math.cos((((from.lat + to.lat) / 2) * Math.PI) / 180);
+        return {
+          x: (to.lon - from.lon) * 111320 * k,
+          y: (to.lat - from.lat) * 110574,
+        };
+      }
+
+      function distMeters(p1, p2) {
+        const v = toXY(p1, p2);
+        return Math.hypot(v.x, v.y);
       }
 
       function bearing(p1, p2) {
-        return (Math.atan2(p2.lon - p1.lon, p2.lat - p1.lat) * 180) / Math.PI;
+        const v = toXY(p1, p2);
+        return (Math.atan2(v.x, v.y) * 180) / Math.PI;
+      }
+
+      // Titik terdekat pada GARIS rute (bukan hanya vertex).
+      // d = jarak tiang ke rute (m), pos = jarak sepanjang rute (m)
+      function projectToChain(p, chain) {
+        let best = { d: Infinity, pos: 0 };
+        let run = 0;
+        for (let i = 0; i < chain.length - 1; i++) {
+          const ab = toXY(chain[i], chain[i + 1]);
+          const ap = toXY(chain[i], p);
+          const len = Math.hypot(ab.x, ab.y);
+          if (len === 0) continue;
+          const t = Math.max(
+            0,
+            Math.min(1, (ap.x * ab.x + ap.y * ab.y) / (len * len)),
+          );
+          const d = Math.hypot(ap.x - t * ab.x, ap.y - t * ab.y);
+          if (d < best.d) best = { d, pos: run + t * len };
+          run += len;
+        }
+        if (best.d === Infinity) best = { d: distMeters(p, chain[0]), pos: 0 };
+        return best;
       }
 
       function angleBetween(b1, b2) {
         let diff = Math.abs(b1 - b2) % 360;
         return diff > 180 ? 360 - diff : diff;
-      }
-
-      function distMeters(p1, p2) {
-        return dist(p1, p2) * 111000;
       }
 
       // ============================================================
@@ -1228,7 +1296,10 @@
             }
           }
 
-          chains.push(chain);
+          // buang titik dobel di sambungan segmen
+          chains.push(
+            chain.filter((pt, k) => k === 0 || distMeters(chain[k - 1], pt) > 0.05),
+          );
         }
 
         return chains;
@@ -1267,6 +1338,20 @@
         );
         const joinTolerance = joinToleranceInput >= 0 ? joinToleranceInput : 15;
 
+        const manualCount = calcResults
+          ? calcResults.filter((r) => r.isOverride).length
+          : 0;
+        if (
+          manualCount > 0 &&
+          !confirm(
+            `Ada ${manualCount} tiang yang sudah direvisi manual. Hitung ulang akan menghapus revisi tersebut. Lanjutkan?`,
+          )
+        )
+          return;
+
+        const resetAfterDeadEnd =
+          document.getElementById("resetAfterDe").checked;
+
         const poles = extractPoles(kmlData);
         const cableSegments = extractCable(kmlData);
 
@@ -1286,77 +1371,80 @@
         // TAHAP 1: gabungkan semua LineString jadi rute logis (chain).
         const chains = buildRouteChains(cableSegments, joinTolerance);
 
-        // TAHAP 2: snap tiap tiang ke titik terdekat di ANTARA SEMUA chain
+        // TAHAP 2: proyeksikan tiap tiang ke rute terdekat
         const snapped = poles.map((pole) => {
-          let minD = Infinity,
-            nearestChain = -1,
-            nearestIdx = -1;
+          let best = null;
           chains.forEach((chain, cIdx) => {
-            chain.forEach((cp, j) => {
-              const d = dist(pole, cp);
-              if (d < minD) {
-                minD = d;
-                nearestChain = cIdx;
-                nearestIdx = j;
-              }
-            });
+            const p = projectToChain(pole, chain);
+            if (!best || p.d < best.d) best = { ...p, chain: cIdx };
           });
-
-          const chain = chains[nearestChain];
-          const isEnd = nearestIdx === 0 || nearestIdx === chain.length - 1;
-          let angle = null;
-
-          if (!isEnd) {
-            const b1 = bearing(chain[nearestIdx - 1], chain[nearestIdx]);
-            const b2 = bearing(chain[nearestIdx], chain[nearestIdx + 1]);
-            angle = angleBetween(b1, b2);
-          }
-
           return {
             pole,
-            nearestChain,
-            nearestIdx,
-            isEnd,
-            angle,
-            snapDist: minD * 111000,
+            nearestChain: best.chain,
+            pos: best.pos,
+            snapDist: best.d,
           };
         });
 
-        // TAHAP 3: urutkan tiap tiang berdasarkan posisi fisiknya di chain-nya
-        snapped.sort((a, b) => {
-          if (a.nearestChain !== b.nearestChain)
-            return a.nearestChain - b.nearestChain;
-          return a.nearestIdx - b.nearestIdx;
-        });
+        // TAHAP 3: urutkan berdasarkan jarak sepanjang rute
+        snapped.sort(
+          (a, b) => a.nearestChain - b.nearestChain || a.pos - b.pos,
+        );
+
+        // Sudut belok dihitung dari tiang sebelum → tiang ini → tiang sesudah.
+        // Tiang yang menumpuk (< 0,5 m) dilewati agar arahnya tetap benar.
+        const neighbor = (idx, step) => {
+          const s = snapped[idx];
+          for (let i = idx + step; snapped[i]; i += step) {
+            if (snapped[i].nearestChain !== s.nearestChain) break;
+            if (distMeters(s.pole, snapped[i].pole) > 0.5)
+              return snapped[i].pole;
+          }
+          return null;
+        };
 
         // TAHAP 4: tentukan tipe tiang (pola 1:N di-reset per chain)
+        calcParams = {
+          threshold,
+          interval,
+          susQty: getSuspensionQty(),
+          deQty: getDeadEndQty(),
+        };
         const chainCounters = {};
+        let sinceReset = 0;
+        let lastChain = -1;
         const results = snapped.map((s, idx) => {
           const chainNo = s.nearestChain + 1;
           chainCounters[s.nearestChain] =
             (chainCounters[s.nearestChain] || 0) + 1;
           const orderInChain = chainCounters[s.nearestChain];
-          const isTensionPole = (orderInChain - 1) % interval === 0;
+          if (s.nearestChain !== lastChain) sinceReset = 0;
+          lastChain = s.nearestChain;
+
+          const prev = neighbor(idx, -1);
+          const next = neighbor(idx, 1);
+          const isEnd = !prev || !next;
+          const angle = isEnd
+            ? null
+            : angleBetween(bearing(prev, s.pole), bearing(s.pole, next));
+          const isTensionPole = sinceReset % interval === 0;
 
           let poleType, reason;
-          if (s.isEnd) {
+          if (isEnd) {
             poleType = "dead_end";
             reason = "Ujung jalur";
-          } else if (s.angle !== null && s.angle > threshold) {
+          } else if (angle > threshold) {
             poleType = "dead_end";
-            reason = `Sudut ${s.angle.toFixed(1)}°`;
+            reason = `Sudut ${angle.toFixed(1)}°`;
           } else if (isTensionPole) {
             poleType = "dead_end";
             reason = `Tiang tarik (pola 1:${interval})`;
           } else {
             poleType = "suspension";
-            reason =
-              s.angle !== null
-                ? `Sudut ${s.angle.toFixed(1)}°`
-                : "Tengah jalur";
+            reason = `Sudut ${angle.toFixed(1)}°`;
           }
-
-          const accDetail = calcAccDetail(poleType);
+          if (resetAfterDeadEnd && poleType === "dead_end") sinceReset = 0;
+          sinceReset++;
 
           return {
             no: idx + 1,
@@ -1368,14 +1456,15 @@
             poleType,
             autoType: poleType,
             reason,
-            angle: s.angle,
+            angle,
             snapDist: s.snapDist,
-            accDetail,
+            accDetail: calcAccDetail(poleType),
             isOverride: false,
           };
         });
 
         calcResults = results;
+        isStale = false;
 
         const pname = document.getElementById("projectName").value;
         if (pname) {
@@ -1384,14 +1473,14 @@
           badge.style.display = "block";
         }
 
-        renderTable(results);
-        renderSummary(results);
-        renderMap(results, cableSegments, true);
-
         lastRouteInfo = {
           chainCount: chains.length,
           segmentCount: cableSegments.length,
         };
+
+        renderTable(results);
+        renderSummary(results);
+        renderMap(results, cableSegments, true);
         updateFooter(results);
         document.getElementById("exportBtn").disabled = false;
       }
@@ -1411,9 +1500,10 @@
       function renderTable(results) {
         const accNames = ["Suspension Clamp", "Dead End Clamp"];
         const container = document.getElementById("tableContent");
-        const threshold = parseInt(
-          document.getElementById("thresholdSlider").value,
-        );
+        const threshold = calcParams.threshold;
+        const farCount = results.filter(
+          (r) => r.snapDist > FAR_POLE_METERS,
+        ).length;
 
         const headerHtml =
           [
@@ -1423,6 +1513,7 @@
             "Koordinat",
             "Tipe tiang",
             "Keterangan",
+            "Jarak ke kabel",
           ]
             .map((h) => `<th>${h}</th>`)
             .join("") +
@@ -1453,6 +1544,7 @@
               <td class="mono dim">${r.lon.toFixed(6)}, ${r.lat.toFixed(6)}</td>
               <td>${typeDropdown}</td>
               <td class="mono ${high ? "warn" : "dim"}">${esc(r.reason)}${r.isOverride ? '<span class="manual-tag">manual</span>' : ""}</td>
+              <td class="num ${r.snapDist > FAR_POLE_METERS ? "far" : "dim"}">${r.snapDist.toFixed(1)} m</td>
               ${accCells}
             </tr>`;
           })
@@ -1460,6 +1552,7 @@
 
         container.innerHTML = `
           <div class="pane-body">
+            ${farCount ? `<div class="notice">${farCount} tiang berjarak lebih dari ${FAR_POLE_METERS} m dari jalur kabel. Cek apakah tiang tersebut memang bagian dari rute (tetap ikut dihitung).</div>` : ""}
             ${buildStatsCards(results)}
             <div class="table-wrap">
               <table class="data-table">
@@ -1478,8 +1571,8 @@
         if (idx === -1) return;
 
         const r = calcResults[idx];
-        const isOverride = newType !== r.autoType;
         const accDetail = calcAccDetail(newType);
+        const isOverride = newType !== r.autoType;
 
         calcResults[idx] = { ...r, poleType: newType, accDetail, isOverride };
 
@@ -1527,12 +1620,11 @@
         const susCount = results.filter(
           (r) => r.poleType === "suspension",
         ).length;
-        const threshold = document.getElementById("thresholdSlider").value;
+        const { threshold, susQty, deQty } = calcParams;
+        const customCount = results.filter(isCustomQty).length;
         const project = document.getElementById("projectName").value || "–";
         const isp = document.getElementById("ispName").value || "–";
 
-        const susQty = getSuspensionQty();
-        const deQty = getDeadEndQty();
         const susTotal = sumAcc(results, "Suspension Clamp");
         const deTotal = sumAcc(results, "Dead End Clamp");
         const grandTotal = susTotal + deTotal;
@@ -1542,7 +1634,7 @@
             <div class="meta-grid">
               <div><div class="field-label">Project</div><div class="v">${esc(project)}</div></div>
               <div><div class="field-label">ISP / client</div><div class="v">${esc(isp)}</div></div>
-              <div><div class="field-label">Threshold sudut</div><div class="v mono">&gt; ${esc(threshold)}°</div></div>
+              <div><div class="field-label">Threshold sudut</div><div class="v mono">&gt; ${threshold}°</div></div>
             </div>
             <div class="stats-row" style="--cols:2">
               <div class="stat"><div class="stat-label">${MK.suspension}Tiang suspension</div><div class="stat-value">${susCount}</div></div>
@@ -1552,7 +1644,7 @@
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
-                  <tr><th>Aksesori</th><th>Berlaku untuk</th><th class="num">Qty / tiang</th><th class="num">Jumlah tiang</th><th class="num">Total (pcs)</th></tr>
+                  <tr><th>Aksesori</th><th>Berlaku untuk</th><th class="num">Qty standar / tiang</th><th class="num">Jumlah tiang</th><th class="num">Total (pcs)</th></tr>
                 </thead>
                 <tbody>
                   <tr>
@@ -1575,6 +1667,7 @@
                 </tfoot>
               </table>
             </div>
+            ${customCount ? `<div class="notice" style="margin-top:12px">${customCount} tiang memakai qty custom, jadi total bisa berbeda dari qty standar × jumlah tiang.</div>` : ""}
           </div>`;
       }
 
@@ -1612,8 +1705,7 @@
               <option value="dead_end" ${isDe ? "selected" : ""}>Dead End</option>
             </select>
             <hr />
-            ${susQty > 0 ? stepperHtml(r, "Suspension Clamp", "sus", susQty) : ""}
-            ${deQty > 0 ? stepperHtml(r, "Dead End Clamp", "de", deQty) : ""}
+            ${isDe ? stepperHtml(r, "Dead End Clamp", "de", deQty) : stepperHtml(r, "Suspension Clamp", "sus", susQty)}
           </div>`;
       }
 
@@ -1651,11 +1743,19 @@
 
         cableSegments.forEach((seg) => {
           if (seg.length > 1) {
-            const line = L.polyline(
-              seg.map((c) => [c.lat, c.lon]),
-              { color: "#1a56db", weight: 3, opacity: 0.9, dashArray: "6,4" },
-            ).addTo(mapInstance);
-            mapLayers.push(line);
+            const latlngs = seg.map((c) => [c.lat, c.lon]);
+            // garis putih di bawah supaya kabel tetap jelas di atas peta
+            const casing = L.polyline(latlngs, {
+              color: "#ffffff",
+              weight: 8,
+              opacity: 0.9,
+            }).addTo(mapInstance);
+            const line = L.polyline(latlngs, {
+              color: "#e60073",
+              weight: 4,
+              opacity: 1,
+            }).addTo(mapInstance);
+            mapLayers.push(casing, line);
           }
         });
 
@@ -1701,21 +1801,18 @@
         const r = calcResults[idx];
         const newQty = Math.max(0, (r.accDetail[accName] || 0) + delta);
 
-        calcResults[idx] = {
+        const next = {
           ...r,
           accDetail: { ...r.accDetail, [accName]: newQty },
-          isOverride: true,
         };
-
-        const elId =
-          accName === "Suspension Clamp"
-            ? `sus-qty-${poleNo}`
-            : `de-qty-${poleNo}`;
-        const el = document.getElementById(elId);
-        if (el) el.textContent = newQty;
+        next.isOverride = next.poleType !== next.autoType || isCustomQty(next);
+        calcResults[idx] = next;
 
         const marker = markerMap[poleNo];
-        if (marker) marker.setPopupContent(buildPopupContent(calcResults[idx]));
+        if (marker) {
+          marker.setIcon(makeMarkerIcon(calcResults[idx]));
+          marker.setPopupContent(buildPopupContent(calcResults[idx]));
+        }
 
         renderTable(calcResults);
         renderSummary(calcResults);
@@ -1723,44 +1820,10 @@
       }
 
       // ============================================================
-      // OVERRIDE FROM MAP POPUP
-      // ============================================================
+      // OVERRIDE FROM MAP POPUP      // ============================================================
       function overridePoleTypeFromMap(poleNo, newType) {
-        const idx = calcResults.findIndex((r) => r.no === poleNo);
-        if (idx === -1) return;
-
-        const r = calcResults[idx];
-        const isOverride = newType !== r.autoType;
-        const freshDetail = calcAccDetail(newType);
-
-        // Pertahankan qty yang sudah di-adjust; kalau ganti tipe pakai default
-        const accDetail = {
-          "Suspension Clamp":
-            newType === "suspension"
-              ? r.poleType === "suspension"
-                ? r.accDetail["Suspension Clamp"]
-                : freshDetail["Suspension Clamp"]
-              : 0,
-          "Dead End Clamp":
-            newType === "dead_end"
-              ? r.poleType === "dead_end"
-                ? r.accDetail["Dead End Clamp"]
-                : freshDetail["Dead End Clamp"]
-              : 0,
-        };
-
-        calcResults[idx] = { ...r, poleType: newType, accDetail, isOverride };
-
-        const marker = markerMap[poleNo];
-        if (marker) {
-          marker.setIcon(makeMarkerIcon(calcResults[idx]));
-          marker.setPopupContent(buildPopupContent(calcResults[idx]));
-          marker.openPopup();
-        }
-
-        renderTable(calcResults);
-        renderSummary(calcResults);
-        updateFooter(calcResults);
+        overridePoleType(poleNo, newType);
+        if (markerMap[poleNo]) markerMap[poleNo].openPopup();
       }
 
       // ============================================================
@@ -1772,14 +1835,17 @@
           (r) => r.poleType === "suspension",
         ).length;
         const overrideCount = results.filter((r) => r.isOverride).length;
-        const threshold = document.getElementById("thresholdSlider").value;
+        const { threshold } = calcParams;
+        const staleNote = isStale
+          ? "Input berubah, klik “Hitung aksesori” lagi | "
+          : "";
         const overrideNote =
           overrideCount > 0 ? ` | ${overrideCount} manual override` : "";
         const routeNote = lastRouteInfo.chainCount
           ? ` | ${lastRouteInfo.chainCount} grup rute (${lastRouteInfo.segmentCount} segmen KML digabung)`
           : "";
         document.getElementById("footerInfo").textContent =
-          `${results.length} tiang | ${deCount} Dead End | ${susCount} Suspension | threshold ${threshold}°${routeNote}${overrideNote}`;
+          `${staleNote}${results.length} tiang | ${deCount} Dead End | ${susCount} Suspension | threshold ${threshold}°${routeNote}${overrideNote}`;
       }
 
       function switchTab(name, el) {
@@ -1802,12 +1868,17 @@
         if (!calcResults) return;
 
         const wb = XLSX.utils.book_new();
-        const threshold = document.getElementById("thresholdSlider").value;
+        if (
+          isStale &&
+          !confirm(
+            "Input sudah berubah sejak perhitungan terakhir. Export hasil lama?",
+          )
+        )
+          return;
+        const { threshold, susQty, deQty } = calcParams;
         const project =
           document.getElementById("projectName").value || "Project";
         const isp = document.getElementById("ispName").value || "";
-        const susQty = getSuspensionQty();
-        const deQty = getDeadEndQty();
 
         const headers = [
           "No",
@@ -1821,6 +1892,7 @@
           "Override",
           "Suspension Clamp (pcs)",
           "Dead End Clamp (pcs)",
+          "Jarak ke Kabel (m)",
         ];
 
         const rows = calcResults.map((r) => [
@@ -1828,17 +1900,18 @@
           r.poleName || "",
           r.chainNo,
           r.orderInChain,
-          r.lon.toFixed(6),
-          r.lat.toFixed(6),
+          Number(r.lon.toFixed(6)),
+          Number(r.lat.toFixed(6)),
           r.poleType === "dead_end" ? "Dead End" : "Suspension",
           r.reason,
           r.isOverride ? "Manual" : "Auto",
           r.accDetail["Suspension Clamp"] || 0,
           r.accDetail["Dead End Clamp"] || 0,
+          Number(r.snapDist.toFixed(1)),
         ]);
 
         const ws1 = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-        ws1["!cols"] = [6, 18, 10, 16, 14, 14, 14, 16, 10, 22, 20].map((w) => ({
+        ws1["!cols"] = [6, 18, 10, 16, 14, 14, 14, 24, 10, 22, 20, 18].map((w) => ({
           wch: w,
         }));
         XLSX.utils.book_append_sheet(wb, ws1, "Per Tiang");
@@ -1866,7 +1939,7 @@
           [
             "Aksesori",
             "Berlaku Untuk",
-            "Qty/Tiang",
+            "Qty Standar/Tiang",
             "Jumlah Tiang",
             "Total Qty (pcs)",
           ],
@@ -1874,13 +1947,15 @@
           ["Dead End Clamp", "Dead End", deQty, deCount, deTotal],
           [],
           ["GRAND TOTAL", "", "", "", grandTotal],
+          [],
+          ["Tiang dengan qty custom", calcResults.filter(isCustomQty).length],
         ];
 
         const ws2 = XLSX.utils.aoa_to_sheet(rekapData);
         ws2["!cols"] = [24, 16, 12, 16, 16].map((w) => ({ wch: w }));
         XLSX.utils.book_append_sheet(wb, ws2, "Rekap");
 
-        const filename = `${project.replace(/[^a-zA-Z0-9]/g, "-")}_aksesori_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        const filename = `${project.replace(/[^a-zA-Z0-9]/g, "-")}_aksesori_${new Date().toLocaleDateString("en-CA")}.xlsx`;
         XLSX.writeFile(wb, filename);
       }
 
@@ -1908,7 +1983,53 @@
         if (file) loadFile(file);
       });
 
+      const initialHtml = {
+        table: document.getElementById("tableContent").innerHTML,
+        summary: document.getElementById("summaryContent").innerHTML,
+        title: uploadZone.querySelector(".upload-title").textContent,
+        sub: uploadZone.querySelector(".upload-sub").textContent,
+      };
+
+      // Buang data & hasil file sebelumnya
+      function resetResults() {
+        kmlData = null;
+        calcResults = null;
+        calcParams = null;
+        isStale = false;
+        mapLayers.forEach((l) => mapInstance.removeLayer(l));
+        mapLayers = [];
+        markerMap = {};
+        document.getElementById("tableContent").innerHTML = initialHtml.table;
+        document.getElementById("summaryContent").innerHTML =
+          initialHtml.summary;
+        document.getElementById("footerInfo").textContent =
+          "Belum ada kalkulasi";
+        document.getElementById("exportBtn").disabled = true;
+        document.getElementById("calcBtn").disabled = true;
+        document.getElementById("fileInfo").style.display = "none";
+        document.getElementById("projectBadge").style.display = "none";
+        uploadZone.querySelector(".upload-title").textContent =
+          initialHtml.title;
+        uploadZone.querySelector(".upload-sub").textContent = initialHtml.sub;
+      }
+
+      // supaya file yang sama bisa dipilih ulang setelah diedit
+      fileInput.addEventListener("click", () => (fileInput.value = ""));
+
       function loadFile(file) {
+        const manualCount = calcResults
+          ? calcResults.filter((r) => r.isOverride).length
+          : 0;
+        if (
+          manualCount > 0 &&
+          !confirm(
+            `Ganti file akan menghapus ${manualCount} revisi manual. Lanjutkan?`,
+          )
+        ) {
+          fileInput.value = "";
+          return;
+        }
+        resetResults();
         const ext = file.name.split(".").pop().toLowerCase();
         if (ext === "kml") {
           const reader = new FileReader();
@@ -1925,6 +2046,10 @@
 
       function processKML(text, filename) {
         kmlData = parseKMLText(text);
+        if (!kmlData) {
+          alert("File KML rusak atau tidak bisa dibaca.");
+          return;
+        }
         showFileInfo(filename);
       }
 
@@ -1939,8 +2064,7 @@
             return;
           }
           const text = await kmlFile.async("string");
-          kmlData = parseKMLText(text);
-          showFileInfo(filename);
+          processKML(text, filename);
         } catch (err) {
           alert("Gagal membaca file KMZ: " + err.message);
         }
@@ -1972,6 +2096,29 @@
         document.getElementById(id).addEventListener("input", () => {
           if (kmlData)
             showFileInfo(uploadZone.querySelector(".upload-title").textContent);
+        }),
+      );
+
+      // Tandai hasil lama kalau input hitungan berubah
+      [
+        "poleKeyword",
+        "cableKeyword",
+        "thresholdSlider",
+        "deadEndInterval",
+        "joinTolerance",
+        "qtySuspension",
+        "qtyDeadEnd",
+        "resetAfterDe",
+      ].forEach((id) =>
+        document.getElementById(id).addEventListener("input", () => {
+          if (!calcResults) return;
+          isStale = true;
+          updateFooter(calcResults);
+        }),
+      );
+      ["projectName", "ispName"].forEach((id) =>
+        document.getElementById(id).addEventListener("input", () => {
+          if (calcResults) renderSummary(calcResults);
         }),
       );
     </script>
