@@ -6,7 +6,8 @@
     <title>PoleKit</title>
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23e6e9ef'/%3E%3Cpath d='M9 24V8h7a5 5 0 0 1 0 10h-7' fill='none' stroke='%230d1117' stroke-width='3'/%3E%3C/svg%3E"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23e6e9ef'/%3E%3Cpath d='M5 23V9h5a4.300 4.300 0 0 1 0 8.600h-5M19 9v14M26.500 9L19 16.500M22 13.500L27 23' fill='none' stroke='%230d1117' stroke-width='2.800' stroke-linejoin='miter'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
@@ -1074,8 +1075,7 @@
 
       function calcAccDetail(poleType) {
         return {
-          "Suspension Clamp":
-            poleType === "suspension" ? calcParams.susQty : 0,
+          "Suspension Clamp": poleType === "suspension" ? calcParams.susQty : 0,
           "Dead End Clamp": poleType === "dead_end" ? calcParams.deQty : 0,
         };
       }
@@ -1138,7 +1138,10 @@
           if (!keywords.some((kw) => matchesKeyword(rawName, kw))) continue;
           const point = pm.getElementsByTagNameNS(KML_NS, "Point")[0];
           if (!point) continue;
-          const coordEl = point.getElementsByTagNameNS(KML_NS, "coordinates")[0];
+          const coordEl = point.getElementsByTagNameNS(
+            KML_NS,
+            "coordinates",
+          )[0];
           if (!coordEl) continue;
           const pts = parseCoords(coordEl.textContent);
           if (pts.length > 0) poles.push({ ...pts[0], name: rawName });
@@ -1298,7 +1301,9 @@
 
           // buang titik dobel di sambungan segmen
           chains.push(
-            chain.filter((pt, k) => k === 0 || distMeters(chain[k - 1], pt) > 0.05),
+            chain.filter(
+              (pt, k) => k === 0 || distMeters(chain[k - 1], pt) > 0.05,
+            ),
           );
         }
 
@@ -1911,9 +1916,11 @@
         ]);
 
         const ws1 = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-        ws1["!cols"] = [6, 18, 10, 16, 14, 14, 14, 24, 10, 22, 20, 18].map((w) => ({
-          wch: w,
-        }));
+        ws1["!cols"] = [6, 18, 10, 16, 14, 14, 14, 24, 10, 22, 20, 18].map(
+          (w) => ({
+            wch: w,
+          }),
+        );
         XLSX.utils.book_append_sheet(wb, ws1, "Per Tiang");
 
         const deCount = calcResults.filter(
